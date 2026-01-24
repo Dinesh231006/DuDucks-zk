@@ -2,7 +2,6 @@
   "name": "my-v0-project",
   "version": "0.1.0",
   "private": true,
-  "type": "commonjs",
   "scripts": {
     "build": "next build",
     "db:migrate": "echo 'Run migration script in Supabase dashboard'",
