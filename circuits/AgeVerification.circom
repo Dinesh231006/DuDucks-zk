@@ -1,9 +1,9 @@
 pragma circom 2.0.0;
 
 // Import necessary templates
-include "circomlib/poseidon.circom";
-include "circomlib/comparators.circom";
-include "circomlib/bitify.circom";
+include "circomlib/circuits/poseidon.circom";
+include "circomlib/circuits/comparators.circom";
+include "circomlib/circuits/bitify.circom";
 
 /**
  * @title AgeVerification

@@ -64,7 +64,7 @@ export async function connectWallet(): Promise<WalletConnectResult> {
  */
 export async function isSepoliaNetwork(provider: ethers.Provider): Promise<boolean> {
   const network = await provider.getNetwork();
-  return network.chainId === 11155111;
+  return network.chainId === BigInt(11155111);
 }
 
 /**
@@ -113,11 +113,10 @@ export async function switchToSepolia(): Promise<void> {
 export const AGE_VERIFICATION_ZKP_ABI = [
   {
     inputs: [
-      { internalType: 'bytes32', name: 'commitment', type: 'bytes32' },
-      { internalType: 'bytes32', name: 'hashedAge', type: 'bytes32' },
-      { internalType: 'uint256', name: 'minAge', type: 'uint256' },
-      { internalType: 'uint256', name: 'timestamp', type: 'uint256' },
-      { internalType: 'bytes32', name: 'proofSignature', type: 'bytes32' },
+      { internalType: 'uint256[2]', name: '_pA', type: 'uint256[2]' },
+      { internalType: 'uint256[2][2]', name: '_pB', type: 'uint256[2][2]' },
+      { internalType: 'uint256[2]', name: '_pC', type: 'uint256[2]' },
+      { internalType: 'uint256[4]', name: '_pubSignals', type: 'uint256[4]' },
     ],
     name: 'submitProof',
     outputs: [],
@@ -125,31 +124,8 @@ export const AGE_VERIFICATION_ZKP_ABI = [
     type: 'function',
   },
   {
-    inputs: [
-      { internalType: 'address', name: 'user', type: 'address' },
-      { internalType: 'uint256', name: 'proofIndex', type: 'uint256' },
-    ],
-    name: 'verifyProof',
-    outputs: [],
-    stateMutability: 'nonpayable',
-    type: 'function',
-  },
-  {
     inputs: [{ internalType: 'address', name: 'user', type: 'address' }],
     name: 'isUserVerified',
-    outputs: [
-      { internalType: 'bool', name: 'hasValidProof', type: 'bool' },
-      { internalType: 'uint256', name: 'minAgeVerified', type: 'uint256' },
-    ],
-    stateMutability: 'view',
-    type: 'function',
-  },
-  {
-    inputs: [
-      { internalType: 'address', name: 'user', type: 'address' },
-      { internalType: 'uint256', name: 'requiredAge', type: 'uint256' },
-    ],
-    name: 'isUserVerifiedForAge',
     outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
     stateMutability: 'view',
     type: 'function',
@@ -163,13 +139,6 @@ export const AGE_VERIFICATION_ZKP_ABI = [
         name: 'user',
         type: 'address',
       },
-      {
-        indexed: false,
-        internalType: 'bytes32',
-        name: 'commitment',
-        type: 'bytes32',
-      },
-      { indexed: false, internalType: 'uint256', name: 'minAge', type: 'uint256' },
       {
         indexed: false,
         internalType: 'uint256',
@@ -189,10 +158,8 @@ export async function submitProofToContract(
   contractAddress: string,
   signer: ethers.Signer,
   proofData: {
-    commitment: string;
-    hashedAge: string;
-    timestamp: number;
-    proofSignature: string;
+    proof: any; // SnarkJS proof object
+    publicSignals: string[]; // SnarkJS public signals
   }
 ): Promise<ethers.ContractTransactionResponse | null> {
   const contract = new ethers.Contract(
@@ -201,36 +168,28 @@ export async function submitProofToContract(
     signer
   );
 
-  // Ensure all data is properly formatted
-  const commitment = proofData.commitment.startsWith('0x')
-    ? proofData.commitment
-    : '0x' + proofData.commitment;
-  const hashedAge = proofData.hashedAge.startsWith('0x')
-    ? proofData.hashedAge
-    : '0x' + proofData.hashedAge;
-  const proofSignature = proofData.proofSignature.startsWith('0x')
-    ? proofData.proofSignature
-    : '0x' + proofData.proofSignature;
-  const minAge = 18; // Standard minimum age
-  const timestamp = proofData.timestamp;
+  // Format inputs for Solidity
+  // Groth16 Proof: A[2], B[2][2], C[2]
+  // Public Signals: [4]
+
+  const { proof, publicSignals } = proofData;
+
+  // Basic check for dummy proof
+  if (!proof || !proof.pi_a) {
+    console.warn("Invalid proof structure for submission");
+    return null;
+  }
+
+  const pA = [proof.pi_a[0], proof.pi_a[1]];
+  const pB = [
+    [proof.pi_b[0][1], proof.pi_b[0][0]],
+    [proof.pi_b[1][1], proof.pi_b[1][0]]
+  ];
+  const pC = [proof.pi_c[0], proof.pi_c[1]];
 
   try {
-    console.log('[v0] Submitting proof with:', {
-      commitment,
-      hashedAge,
-      minAge,
-      timestamp,
-      proofSignature,
-    });
-
-    const tx = await contract.submitProof(
-      commitment,
-      hashedAge,
-      minAge,
-      timestamp,
-      proofSignature
-    );
-
+    console.log('[v0] Submitting ZK proof...');
+    const tx = await contract.submitProof(pA, pB, pC, publicSignals);
     console.log('[v0] Transaction sent:', tx.hash);
     return tx;
   } catch (error: any) {
