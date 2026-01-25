@@ -1,10 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import { createOnChainProofData } from '@/lib/zkp-utils';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-);
+export const dynamic = 'force-dynamic';
+
+const getSupabase = () => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key);
+};
 
 interface SubmitOnChainRequest {
   proofId: string;
@@ -18,6 +22,11 @@ export async function POST(request: Request) {
     const { proofId, userAddress, txHash } = body;
 
     // Fetch proof from database
+    const supabase = getSupabase();
+    if (!supabase) {
+      return Response.json({ error: 'Supabase not configured' }, { status: 500 });
+    }
+
     const { data: proofRecord, error: fetchError } = await supabase
       .from('zk_proofs')
       .select('*')

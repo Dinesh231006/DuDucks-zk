@@ -5,10 +5,14 @@ import {
   hashDocument,
 } from '@/lib/zkp-utils';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-);
+export const dynamic = 'force-dynamic';
+
+const getSupabase = () => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key);
+};
 
 interface GenerateProofRequest {
   identityData: {
@@ -55,6 +59,18 @@ export async function POST(request: Request) {
     }
 
     // Store proof in database
+    const supabase = getSupabase();
+    if (!supabase) {
+      console.warn('Supabase not configured, skipping database storage');
+      return Response.json({
+        success: true,
+        proofId: 'demo-' + Math.random().toString(36).substring(7),
+        proof,
+        message: 'ZK proof generated successfully (Demo Mode - No Database)',
+        publicInputs: proof.publicInputs,
+      });
+    }
+
     const { data, error } = await supabase
       .from('zk_proofs')
       .insert({

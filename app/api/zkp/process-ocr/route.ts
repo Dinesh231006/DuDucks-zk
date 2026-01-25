@@ -32,10 +32,6 @@ export async function POST(request: NextRequest) {
       size: documentFile.size,
     });
 
-    // Convert File to Buffer for server-side processing
-    const arrayBuffer = await documentFile.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
     // Step 1: Perform OCR
     console.log('[v0] Step 1: Performing OCR...');
     const ocrResult = await performOCR(documentFile);
@@ -49,42 +45,24 @@ export async function POST(request: NextRequest) {
     console.log('[v0] Step 2: Extracting identity data...');
     const extractedData = extractIdentityData(ocrResult.text);
 
-    console.log('[v0] Extracted data:', {
-      fullName: extractedData.fullName,
-      dateOfBirth: extractedData.dateOfBirth,
-      documentNumber: extractedData.documentNumber,
-    });
-
     // Step 3: Generate TLS hash
     const salt = crypto.randomBytes(32).toString('hex');
     const tlsHash = generateTLSDocumentHash(extractedData, salt);
 
-    // Step 4: Calculate age if DOB is available
-    let age = 0;
-    if (extractedData.dateOfBirth) {
-      age = calculateAge(extractedData.dateOfBirth);
-    }
-
-    // Step 5: Verify document is valid
-    const isValid =
-      extractedData.fullName &&
-      extractedData.fullName !== 'Unknown' &&
-      extractedData.dateOfBirth &&
-      ocrResult.confidence > 0.6;
+    // Step 4: Verify document is valid
+    const isValid = extractedData.documentNumber && ocrResult.confidence > 0.6;
 
     return NextResponse.json(
       {
         success: true,
         extractedData: {
-          fullName: extractedData.fullName || 'Unknown',
-          dateOfBirth: extractedData.dateOfBirth || '',
           documentNumber: extractedData.documentNumber || '',
           extractionConfidence: ocrResult.confidence,
+          hasAadhaar: extractedData.documentType === 'AADHAAR' || ocrResult.text.toLowerCase().includes('aadhaar'),
         },
         tlsHash,
-        age,
         isValid,
-        rawText: ocrResult.text.substring(0, 500), // Limit raw text size
+        rawText: ocrResult.text.substring(0, 500),
       },
       { status: 200 }
     );
