@@ -1,5 +1,5 @@
 import { groth16 } from 'snarkjs';
-import { poseidon } from 'circomlibjs';
+import { buildPoseidon } from 'circomlibjs';
 
 /**
  * ZK-SNARK Proof Generation and Verification
@@ -7,14 +7,12 @@ import { poseidon } from 'circomlibjs';
  */
 
 interface ProofInput {
-  ageCommitment: string;
+  walletAddress: string;
+  aadhaarStatusCommitment: string;
   documentHash: string;
-  currentTimestamp: number;
-  age: number;
+  hasAadhaar: number;
   salt: number;
   docData: number;
-  birthDate: number;
-  documentIssuanceDate: number;
 }
 
 interface GeneratedProof {
@@ -32,9 +30,11 @@ export async function generatePoseidonHash(
   input2: number | bigint
 ): Promise<string> {
   try {
+    const poseidon = await buildPoseidon();
     const inputs = [BigInt(input1), BigInt(input2)];
     const hash = poseidon(inputs);
-    return hash.toString();
+    // Convert the finite field element to a string representation
+    return poseidon.F.toString(hash);
   } catch (error) {
     console.error('[v0] Error generating Poseidon hash:', error);
     throw error;
@@ -42,29 +42,27 @@ export async function generatePoseidonHash(
 }
 
 /**
- * Generate ZK proof for age verification
- * Proves age >= 18 without revealing actual age
+ * Generate ZK proof for Aadhaar ownership verification
+ * Proves possession of Aadhaar linked to wallet
  */
-export async function generateAgeProof(
+export async function generateAadhaarProof(
   input: ProofInput,
   wasmFile: ArrayBuffer,
   zkeyFile: ArrayBuffer
 ): Promise<GeneratedProof> {
   try {
-    console.log('[v0] Generating age verification proof...');
+    console.log('[v0] Generating Aadhaar ownership proof...');
 
     const proofInput = {
-      ageCommitment: input.ageCommitment,
+      walletAddress: BigInt(input.walletAddress),
+      aadhaarStatusCommitment: input.aadhaarStatusCommitment,
       documentHash: input.documentHash,
-      currentTimestamp: input.currentTimestamp,
-      age: input.age,
+      hasAadhaar: input.hasAadhaar,
       salt: input.salt,
       docData: input.docData,
-      birthDate: input.birthDate,
-      documentIssuanceDate: input.documentIssuanceDate,
     };
 
-    console.log('[v0] Proof input prepared');
+    console.log('[v0] Proof input prepared:', { ...proofInput, walletAddress: input.walletAddress });
 
     // Generate proof using groth16
     const { proof, publicSignals } = await groth16.fullProve(
@@ -187,21 +185,9 @@ export async function createWitness(
  */
 export function validateProofInput(input: ProofInput): boolean {
   try {
-    // Validate age range
-    if (input.age < 0 || input.age > 150) {
-      console.error('[v0] Invalid age value');
-      return false;
-    }
-
-    // Validate timestamps
-    if (input.documentIssuanceDate > input.currentTimestamp) {
-      console.error('[v0] Document issuance date is in the future');
-      return false;
-    }
-
-    // Validate birth date
-    if (input.birthDate > input.currentTimestamp) {
-      console.error('[v0] Birth date is in the future');
+    // Validate Aadhaar status
+    if (input.hasAadhaar !== 1) {
+      console.error('[v0] Proof requires Aadhaar possession');
       return false;
     }
 
@@ -214,20 +200,20 @@ export function validateProofInput(input: ProofInput): boolean {
 }
 
 /**
- * Convert public signals to numbers (for display/debugging)
+ * Convert public signals to names
  */
 export function parsePublicSignals(publicSignals: string[]): {
-  ageCommitment: string;
+  walletAddress: string;
+  aadhaarStatusCommitment: string;
   documentHash: string;
-  currentTimestamp: string;
 } {
   if (publicSignals.length < 3) {
     throw new Error('Invalid number of public signals');
   }
 
   return {
-    ageCommitment: publicSignals[0],
-    documentHash: publicSignals[1],
-    currentTimestamp: publicSignals[2],
+    walletAddress: publicSignals[0],
+    aadhaarStatusCommitment: publicSignals[1],
+    documentHash: publicSignals[2],
   };
 }
